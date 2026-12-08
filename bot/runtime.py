@@ -35,6 +35,29 @@ def create_perps_desk(data: Path):
     return PerpsDesk(data)
 
 
+def price_feed_configured() -> bool:
+    from .market_data import credentials
+    try:
+        credentials()
+    except ValueError:
+        return False
+    return True
+
+
+def serve_dashboard(app) -> None:
+    """Serve the dashboard from the API origin, for a single public host behind nginx."""
+    from fastapi.responses import Response
+    from fastapi.staticfiles import StaticFiles
+
+    @app.get("/config.js", include_in_schema=False)
+    def dashboard_config():
+        return Response("window.BOT_API_URL = window.location.origin;\n",
+                        media_type="text/javascript", headers={"Cache-Control": "no-store"})
+
+    folder = Path(__file__).resolve().parent.parent / "ui"
+    app.mount("/", StaticFiles(directory=folder, html=True), name="dashboard")
+
+
 def serve(data: Path, host: str, port: int, api_only: bool = False) -> None:
     stop = threading.Event()
     live_store = LiveStore()
@@ -45,17 +68,22 @@ def serve(data: Path, host: str, port: int, api_only: bool = False) -> None:
     if perps is not None and not api_only:
         perps.start()
 
-    if not api_only:
+    if not api_only and not price_feed_configured():
+        print("Price-feed credentials are not set (POLYMARKET_API_KEY, POLYMARKET_API_SECRET, "
+              "POLYMARKET_API_PASSPHRASE). The prediction collector is off; the API, dashboard "
+              "and perps desk keep running.", flush=True)
+    elif not api_only:
         collector = threading.Thread(
             name="market-collector", daemon=True,
             target=run_collector, args=(CollectorConfig(data=data), stop, live_store))
         collector.start()
         workers.append(collector)
 
+    app = create_app(data, live_store, sessions=sessions, account=account, perps=perps)
+    if (_first(_load_local_env(), "LYRA_SERVE_UI") or "").strip() == "1":
+        serve_dashboard(app)
     try:
-        uvicorn.run(create_app(data, live_store, sessions=sessions, account=account,
-                               perps=perps),
-                    host=host, port=port, log_level="info")
+        uvicorn.run(app, host=host, port=port, log_level="info")
     finally:
         stop.set()
         if sessions is not None:
