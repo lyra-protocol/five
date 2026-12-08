@@ -352,6 +352,37 @@ function renderCalculator() {
   updateManualBuyState();
 }
 
+function capability(name) {
+  return state.account?.[name] ?? state.dashboard?.capabilities?.[name];
+}
+
+function venueLabel() {
+  return capability("venue_label") || "Polymarket";
+}
+
+function onSolana() {
+  return capability("venue") === "solana";
+}
+
+function minimumOrder() {
+  const minimum = Number(capability("minimum_order_usd"));
+  return Number.isFinite(minimum) && minimum > 0 ? minimum : 1;
+}
+
+function explorerLink(url, label) {
+  return url ? `<a class="explorer-link" href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(label)}</a>` : "";
+}
+
+function renderVenueCopy() {
+  const venue = venueLabel();
+  $("accountVenueLabel").textContent = `REAL ${venue.toUpperCase()} ACCOUNT`;
+  $("liquidCashNote").textContent = onSolana() ? "Spendable USDC in the Solana wallet." : "Actual spendable Polymarket cash.";
+  $("orderWarning").textContent = onSolana()
+    ? "Submitting signs a real Jupiter Prediction order with your local Solana key. The amount is the all-in USDC deposit, fees included. Five refuses to sign if Jupiter's worst fill price is above the shown limit; an unfilled order is refunded to the wallet."
+    : "Submitting sends a real fill-or-kill order to Polymarket. It fills completely within the shown price protection or does not fill. A buy's displayed amount is the market-order principal; Polymarket fees may be charged separately.";
+  if (calculator.presets[0] < minimumOrder()) calculator.presets[0] = minimumOrder();
+}
+
 function shortAddress(address) {
   return address ? `${address.slice(0, 7)}…${address.slice(-5)}` : "—";
 }
@@ -361,17 +392,22 @@ function updateManualBuyState() {
   const market = account.current_market || {};
   const amount = Number(calculator.amount);
   const price = calculatorPrice();
-  const meetsMinimum = amount + 1e-9 >= 1;
+  const minimum = minimumOrder();
+  const meetsMinimum = amount + 1e-9 >= minimum;
   const ready = account.connected && market.tradable && Number.isFinite(price) && price > 0 && Number.isFinite(amount) && amount > 0 && amount <= Number(account.balance_usdc || 0) && meetsMinimum;
   $("manualBuyButton").disabled = !ready;
   $("manualBuyButton").textContent = ready ? `Review ${calculator.side} buy · ${fmt.usd(amount)}` : "Review real buy";
   if (!account.configured) $("realTradeNote").textContent = "Add the real-account fields to .env, then restart the API.";
   else if (account.error) $("realTradeNote").textContent = account.error;
-  else if (!account.connected) $("realTradeNote").textContent = "Connecting to Polymarket…";
+  else if (!account.connected) $("realTradeNote").textContent = `Connecting to ${venueLabel()}…`;
+  else if (onSolana() && account.fee_balance_ready === false) $("realTradeNote").textContent = `Add about 0.01 SOL to ${shortAddress(account.wallet)} for Solana network fees.`;
   else if (!market.tradable) $("realTradeNote").textContent = market.reason || "Trading is unavailable for this round.";
   else if (amount > Number(account.balance_usdc || 0)) $("realTradeNote").textContent = `Available balance is ${fmt.usd(account.balance_usdc)}.`;
-  else if (!meetsMinimum) $("realTradeNote").textContent = "Polymarket market buys require at least $1.";
-  else $("realTradeNote").textContent = "Minimum market buy $1 · protected by the preview price limit.";
+  else if (!meetsMinimum) $("realTradeNote").textContent = `${venueLabel()} buys require at least ${fmt.usd(minimum)}.`;
+  else if (onSolana() && state.lastOrder) $("realTradeNote").innerHTML = `Last order ${escapeHtml(state.lastOrder.status || "submitted")} · ${explorerLink(state.lastOrder.explorer_url, "view on Solscan")}`;
+  else $("realTradeNote").textContent = onSolana()
+    ? `Minimum buy ${fmt.usd(minimum)} · fees included · signed locally, settled on Solana.`
+    : `Minimum market buy ${fmt.usd(minimum)} · protected by the preview price limit.`;
 }
 
 function renderAccount() {
@@ -380,7 +416,12 @@ function renderAccount() {
   $("realBalance").textContent = account.connected ? fmt.usd(account.account_value_usdc) : account.configured ? "Unavailable" : "Not configured";
   $("realBalance").className = account.connected ? "positive" : "negative";
   $("positionsBalance").textContent = account.connected ? fmt.usd(balance) : "—";
-  $("accountAddress").textContent = account.wallet ? `${shortAddress(account.wallet)} · ${account.wallet_type || "wallet"}` : (account.error || "Account not configured");
+  renderVenueCopy();
+  const walletText = account.wallet ? `${shortAddress(account.wallet)} · ${account.wallet_type || "wallet"}` : (account.error || "Account not configured");
+  const solText = onSolana() && account.sol_balance != null ? ` · ${fmt.num(account.sol_balance, 3)} SOL` : "";
+  $("accountAddress").innerHTML = account.explorer_url
+    ? `${explorerLink(account.explorer_url, walletText)}${escapeHtml(solText)}`
+    : escapeHtml(walletText + solText);
   $("accountAddress").title = account.wallet || "";
   const positions = account.positions || [];
   renderActivePosition(positions);
@@ -391,7 +432,7 @@ function renderAccount() {
       const pnl = Number(position.cash_pnl || 0) + Number(position.realized_pnl || 0);
       const canSell = position.tradable && Number(position.size) > 0;
       return `<div class="real-position">
-        <div class="position-name"><span>${escapeHtml(position.outcome || "Position")}</span><strong>${escapeHtml(position.title || position.slug || "Polymarket")}</strong><small>${fmt.num(position.size, 2)} shares · avg ${fmt.cents(position.avg_price)} · mark ${fmt.cents(position.current_price)}</small></div>
+        <div class="position-name"><span>${escapeHtml(position.outcome || "Position")}</span><strong>${escapeHtml(position.title || position.slug || venueLabel())}</strong><small>${fmt.num(position.size, 2)} shares · avg ${fmt.cents(position.avg_price)} · mark ${fmt.cents(position.current_price)}${position.explorer_url ? " · " + explorerLink(position.explorer_url, "Solscan") : ""}</small></div>
         <div class="position-value"><span>Current value</span><b>${fmt.usd(position.current_value)}</b><em class="${pnl >= 0 ? "positive" : "negative"}">${pnl >= 0 ? "+" : ""}${fmt.usd(pnl)}</em></div>
         <div class="position-sell"><input aria-label="Shares to sell" type="number" min="0.000001" max="${escapeHtml(position.size)}" step="0.000001" value="${escapeHtml(position.size)}" ${canSell ? "" : "disabled"}><button class="sell-position" data-token="${escapeHtml(position.token_id)}" ${canSell ? "" : "disabled"}>${canSell ? "Review sell" : "Closed"}</button></div>
       </div>`;
@@ -453,8 +494,11 @@ function renderOrderPreview(preview) {
     <div><span>${buy ? "Order amount" : "Shares to sell"}</span><b>${buy ? fmt.usd(preview.requested) : fmt.num(preview.requested, 4)}</b></div>
     <div><span>Estimated price</span><b>${fmt.cents(preview.estimated_price)}</b></div>
     <div><span>${buy ? "Maximum price" : "Minimum price"}</span><b>${fmt.cents(preview.price_bound)}</b></div>
-    <div><span>Estimated shares</span><b>${fmt.num(preview.estimated_shares, 4)}</b></div>`;
-  $("orderMessage").textContent = buy
+    <div><span>Estimated shares</span><b>${fmt.num(preview.estimated_shares, 4)}</b></div>${preview.estimated_fee != null ? `
+    <div><span>Venue fee (included)</span><b>${fmt.usd(preview.estimated_fee)}</b></div>` : ""}`;
+  $("orderMessage").textContent = preview.venue === "solana"
+    ? "This preview expires in 12 seconds. The amount already includes Jupiter's fee."
+    : buy
     ? "This preview expires in 12 seconds. Polymarket fees may be charged separately from the order amount."
     : "This preview expires in 12 seconds.";
   $("confirmOrderButton").disabled = false;
@@ -490,12 +534,13 @@ async function confirmRealOrder() {
   const button = $("confirmOrderButton");
   button.disabled = true;
   button.textContent = "Submitting…";
-  $("orderMessage").textContent = "Waiting for Polymarket…";
+  $("orderMessage").textContent = `Waiting for ${venueLabel()}…`;
   try {
     const result = await request("/api/v1/account/orders", { method: "POST", body: JSON.stringify({ preview_id: preview.preview_id }) });
     $("orderDialog").close();
     state.orderPreview = null;
     toast(`Order ${result.status || "accepted"} · syncing position`);
+    state.lastOrder = result.explorer_url ? result : null;
     refreshAccountAfterOrder(preview).catch(() => {});
   } catch (error) {
     $("orderMessage").textContent = error.message;
@@ -663,7 +708,7 @@ function renderSessionDetail() {
 function sessionEventDescription(event) {
   const round = event.slug ? event.slug.replace("btc-updown-5m-", "#") : null;
   if (event.event === "signal_seen") return `${round} · ${event.side} ${fmt.percent(event.chance)} · maximum ${fmt.cents(event.maximum_value_price)}`;
-  if (event.event === "trade_filled") return `${round} · ${event.side} ${fmt.num(event.shares, 2)} shares at ${fmt.cents(event.price)} · cost ${fmt.usd(event.trade_cost)}`;
+  if (event.event === "trade_filled") return `${round} · ${event.side} ${fmt.num(event.shares, 2)} shares at ${fmt.cents(event.price)} · cost ${fmt.usd(event.trade_cost)}${event.transaction_signature ? ` · tx ${String(event.transaction_signature).slice(0, 8)}…` : ""}`;
   if (event.event === "trade_resolved") return `${round} · ${event.won ? "won" : "lost"} · profit ${fmt.usd(event.profit)}`;
   if (event.event === "entry_expired") return `${round} · no acceptable fill before the entry cutoff`;
   if (event.event === "entry_cancelled") return `${round} · ${String(event.reason || "cancelled").replaceAll("_", " ")}`;
@@ -671,7 +716,7 @@ function sessionEventDescription(event) {
   if (event.event === "run_started") return `Started with ${fmt.usd(event.starting_bankroll)} available cash`;
   if (event.event === "order_preflight_rejected") return `${round} · exchange preflight: ${event.message || "rejected"}`;
   if (event.event === "order_submission_uncertain") return `${round} · submission result uncertain; retry suppressed to prevent a duplicate order`;
-  if (event.event === "order_rejected") return `${round} · Polymarket rejected the FOK order`;
+  if (event.event === "order_rejected") return `${round} · ${venueLabel()} rejected the order`;
   if (event.event === "configuration_updated") return `Runtime rules updated · next budget ${fmt.usd(event.planned_allocation)}`;
   if (event.event === "signal_rejected") return `${round || "Signal"} · ${String(event.reason || "risk rule").replaceAll("_", " ")}`;
   if (event.event === "recovered_signal_watching") return `${round} · initially blocked by ${String(event.initial_rejection_reason || "a rule").replaceAll("_", " ")} · shadow monitoring started`;

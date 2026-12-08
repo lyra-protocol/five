@@ -125,6 +125,10 @@ class AccountConfiguration:
 class PolymarketAccount:
     """Thread-safe account facade for manual and activated automated orders."""
 
+    venue = "polymarket"
+    venue_label = "Polymarket"
+    minimum_order_usd = MINIMUM_MARKET_BUY_USD
+
     def __init__(self, data: Path, live_store, client_factory=None, clock=time.time,
                  configuration: AccountConfiguration | None = None):
         self.data = data
@@ -445,8 +449,13 @@ class PolymarketAccount:
                       amount_usd: Decimal, maximum_price: Decimal,
                       signal_ask: Decimal | None = None,
                       maximum_adverse_price_move: Decimal | None = None,
-                      minimum_entry_price: Decimal | None = None):
-        """Submit one bounded FOK buy for an already-activated real session."""
+                      minimum_entry_price: Decimal | None = None,
+                      maximum_all_in_price: Decimal | None = None):
+        """Submit one bounded FOK buy for an already-activated real session.
+
+        ``maximum_all_in_price`` is used by venues that quote a fee-inclusive
+        cost before signing; the Polymarket order is bounded by ``maximum_price``.
+        """
         with self.lock:
             started = time.monotonic()
             market = self._assert_live_market(slug)

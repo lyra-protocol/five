@@ -15,6 +15,8 @@ class RealTrader(TradingEngine):
 
     def __init__(self, data, account, bankroll, **kwargs):
         self.account = account
+        # Polymarket accepts $1 market buys; Jupiter on Solana requires $5.
+        self.minimum_order_usd = float(getattr(account, "minimum_order_usd", 1))
         self.pending_orders = {}
         super().__init__(data, bankroll, **kwargs)
 
@@ -188,7 +190,7 @@ class RealTrader(TradingEngine):
                                       total_budget, execution_reason):
         """Persist the earliest fully fillable recovery for later evaluation."""
         fee_multiplier = 1 + candidate["fee_rate"] * (1 - ask)
-        principal = max(1.0, float(total_budget) / fee_multiplier)
+        principal = max(self.minimum_order_usd, float(total_budget) / fee_multiplier)
         shares = principal / ask
         fee = shares * candidate["fee_rate"] * ask * (1 - ask)
         cost = principal + fee
@@ -283,7 +285,7 @@ class RealTrader(TradingEngine):
         fee_multiplier = 1 + candidate["fee_rate"] * (1 - ask)
         if recovered:
             desired_total = capital_before * self.recovered_allocation_fraction
-            minimum_total = fee_multiplier
+            minimum_total = self.minimum_order_usd * fee_multiplier
             if 0 < desired_total < minimum_total and capital_before >= minimum_total:
                 desired_total = minimum_total
             total_budget = min(capital_before, account_cash, desired_total)
@@ -292,17 +294,18 @@ class RealTrader(TradingEngine):
             budget = risk_adjusted_allocation(
                 cash, self.allocation_fraction, self.maximum_trade_usd,
                 candidate["risk_allocation_multiplier"],
-                minimum_trade_usd=0 if self.protect_profits else 1)
+                minimum_trade_usd=0 if self.protect_profits else self.minimum_order_usd)
             total_budget = budget
             if self.protect_profits:
                 # Keep principal plus the estimated fee inside the fixed cap.
                 budget = total_budget / fee_multiplier
         # Preserve a non-zero warning allocation while meeting the venue's
-        # $1 market-buy minimum. Session activation guarantees the normal
-        # allocation itself can fund this floor.
-        if (not self.protect_profits and 0 < budget < 1 and cash >= 1
-                and (self.maximum_trade_usd is None or self.maximum_trade_usd >= 1)):
-            budget = 1.0
+        # minimum order. Session activation guarantees the normal allocation
+        # itself can fund this floor.
+        minimum = self.minimum_order_usd
+        if (not self.protect_profits and 0 < budget < minimum and cash >= minimum
+                and (self.maximum_trade_usd is None or self.maximum_trade_usd >= minimum)):
+            budget = minimum
         budget = float(Decimal(str(budget)).quantize(
             Decimal("0.01"), rounding=ROUND_FLOOR))
         if budget <= 0:
@@ -312,7 +315,7 @@ class RealTrader(TradingEngine):
                     candidate, observed_ms, ask, fee_multiplier,
                     "profit_balance_unavailable")
             return
-        if budget < 1:
+        if budget < self.minimum_order_usd:
             candidate["rejections"]["trade_budget_below_exchange_minimum"] += 1
             if recovered:
                 self._record_recovered_opportunity(
@@ -340,6 +343,9 @@ class RealTrader(TradingEngine):
                 run_id=self.run_id, slug=slug, outcome=candidate["side"],
                 amount_usd=Decimal(str(budget)),
                 maximum_price=Decimal(str(candidate["maximum_value_price"])),
+                maximum_all_in_price=Decimal(str(round(
+                    candidate["maximum_value_price"] * (1 + candidate["fee_rate"] * (
+                        1 - candidate["maximum_value_price"])), 6))),
                 signal_ask=None,
                 maximum_adverse_price_move=None,
                 minimum_entry_price=(Decimal(str(minimum_entry_price))
@@ -429,7 +435,9 @@ class RealTrader(TradingEngine):
         shares = float(result.get("taking_amount") or (principal / float(
             result.get("estimated_price") or ask)))
         price = principal / shares if shares > 0 else ask
-        fee = shares * candidate["fee_rate"] * price * (1 - price)
+        # Venues that report the charged fee (Jupiter) are recorded exactly.
+        fee = (float(result["fee_usd"]) if result.get("fee_usd") is not None
+               else shares * candidate["fee_rate"] * price * (1 - price))
         cost = principal + fee
         fill = {"price": price, "shares": shares, "fee": fee, "cost": cost,
                 "allocation": budget, "assumption": "exchange_fok_response"}
@@ -468,6 +476,9 @@ class RealTrader(TradingEngine):
                    movement_disagreement=candidate["movement_disagreement"],
                    risk_allocation_multiplier=candidate["risk_allocation_multiplier"],
                    automatic=True, exchange_response=result,
+                   venue=getattr(self.account, "venue", "polymarket"),
+                   transaction_signature=result.get("signature"),
+                   fill_signature=result.get("fill_signature"),
                    settlement_status=result.get("settlement_status"),
                    assumption="exchange_fok_response")
         self.write_status("POSITION_OPEN", slug=slug, side=candidate["side"],

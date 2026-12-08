@@ -3,3 +3,4 @@ websocket-client==1.9.2
 fastapi==0.141.1
 uvicorn[standard]==0.54.0
 polymarket-client==0.4.0
+solders==0.29.0

@@ -395,10 +395,11 @@ class TradingSessionManager:
                 config["starting_bankroll"] = liquid_cash
                 config["safe_reserve"] = 0.0
                 config["profit_trading_balance"] = 0.0
-            if config["starting_bankroll"] < 1:
+            minimum = float(getattr(self.account, "minimum_order_usd", 1))
+            if config["starting_bankroll"] < minimum:
                 raise ValueError("real_account_balance_below_minimum")
             maximum = config.get("maximum_trade_usd")
-            if maximum is not None and maximum < 1:
+            if maximum is not None and maximum < minimum:
                 raise ValueError("real_maximum_trade_below_minimum")
             for field in ("maximum_trade_usd", "max_loss_usd"):
                 if config.get(field) is not None and config[field] > config["starting_bankroll"]:
@@ -406,7 +407,7 @@ class TradingSessionManager:
             config["planned_first_trade_budget"] = session_allocation(
                 config["starting_bankroll"], config["allocation_fraction"],
                 config.get("maximum_trade_usd"))
-            if config["planned_first_trade_budget"] < 1:
+            if config["planned_first_trade_budget"] < minimum:
                 raise ValueError("real_trade_budget_below_minimum")
             session_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
             metadata = {
@@ -567,7 +568,7 @@ class TradingSessionManager:
             available = float(snapshot.get("balance_usdc") or 0)
             self.trader.bankroll = available
             maximum = changes.get("maximum_trade_usd")
-            if maximum is not None and maximum < 1:
+            if maximum is not None and maximum < float(getattr(self.account, "minimum_order_usd", 1)):
                 raise ValueError("real_maximum_trade_below_minimum")
             if maximum is not None and maximum > available:
                 raise ValueError("maximum_trade_exceeds_bankroll")

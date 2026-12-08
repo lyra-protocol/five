@@ -101,7 +101,7 @@
             </div>
             <p class="calculator-note">Gross estimate using the streaming best ask. This does not place an order or include fees and slippage.</p>
             <button class="real-buy-button" id="manualBuyButton" disabled>Review real buy</button>
-            <p class="real-trade-note" id="realTradeNote">Connecting your Polymarket account…</p>
+            <p class="real-trade-note" id="realTradeNote">Connecting your account…</p>
             <div class="active-position hidden" id="activePosition">
               <div class="active-position-head"><span>YOUR LIVE POSITION</span><b id="activePositionSide">—</b></div>
               <div class="active-position-grid">
@@ -129,7 +129,7 @@
 
         <article class="card real-positions-card">
           <div class="card-head">
-            <div><span class="label">REAL POLYMARKET ACCOUNT</span><h2>Open positions</h2><p class="account-address" id="accountAddress">Connecting…</p></div>
+            <div><span class="label" id="accountVenueLabel">REAL ACCOUNT</span><h2>Open positions</h2><p class="account-address" id="accountAddress">Connecting…</p></div>
             <div class="account-summary"><span>Available</span><b id="positionsBalance">—</b></div>
           </div>
           <div class="position-list" id="realPositionList"><div class="empty-state">Loading account positions…</div></div>
@@ -203,7 +203,7 @@
           <article class="card wallet-card"><span>SAFE RESERVE</span><strong id="safeReserveBalance">—</strong><p>Never used automatically.</p></article>
           <article class="card wallet-card"><span>CORE TRADING</span><strong id="coreTradingBalance">—</strong><p>Funds clean signals that pass immediately.</p></article>
           <article class="card wallet-card accent"><span>PROFIT TRADING</span><strong id="profitTradingBalance">—</strong><p>Funds recovered signals at 50% per entry.</p></article>
-          <article class="card wallet-card"><span>LIQUID USDC</span><strong id="profitLiquidBalance">—</strong><p>Actual spendable Polymarket cash.</p></article>
+          <article class="card wallet-card"><span>LIQUID USDC</span><strong id="profitLiquidBalance">—</strong><p id="liquidCashNote">Actual spendable account cash.</p></article>
         </div>
 
         <article class="card fund-transfer-card">
@@ -239,12 +239,12 @@
     <button class="dialog-close" id="orderDialogClose">×</button>
     <p class="eyebrow">REAL MONEY ORDER</p><h2 id="orderDialogTitle">Review order</h2>
     <div class="order-review" id="orderReview"></div>
-    <p class="order-warning">Submitting sends a real fill-or-kill order to Polymarket. It fills completely within the shown price protection or does not fill. A buy's displayed amount is the market-order principal; Polymarket fees may be charged separately.</p>
+    <p class="order-warning" id="orderWarning">Submitting sends a real fill-or-kill order. It fills completely within the shown price protection or does not fill.</p>
     <p class="form-message" id="orderMessage"></p>
     <div class="dialog-actions"><button class="secondary-button" id="cancelOrderButton">Cancel</button><button class="primary-button danger-action" id="confirmOrderButton">Confirm real order</button></div>
   </dialog>
   <div class="toast" id="toast"></div>
   <script src="config.js"></script>
-  <script type="module" src="app.js?v=20261017-recovery-gate"></script>
+  <script type="module" src="app.js?v=20261208-solana"></script>
 </body>
 </html>

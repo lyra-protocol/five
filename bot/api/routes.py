@@ -87,7 +87,18 @@ def create_app(data_dir: Path | str = Path("data"), live_store: LiveStore | None
         payload["manual_orders"] = payload["live_trading"]
         payload["automatic_real_trading"] = bool(
             sessions is not None and payload["live_trading"])
+        payload["venue"] = getattr(account, "venue", None)
+        payload["venue_label"] = getattr(account, "venue_label", None)
+        payload["minimum_order_usd"] = (str(account.minimum_order_usd)
+                                        if account is not None else None)
         return payload
+
+    def venue_label():
+        return getattr(account, "venue_label", "Polymarket")
+
+    def minimum_text():
+        minimum = getattr(account, "minimum_order_usd", 1)
+        return f"${minimum:.0f}" if float(minimum) == int(minimum) else f"${minimum}"
 
     @app.get("/health")
     def health():
@@ -170,12 +181,12 @@ def create_app(data_dir: Path | str = Path("data"), live_store: LiveStore | None
         except ValueError as error:
             messages = {
                 "trading_session_already_active": "Another trading session is already active",
-                "real_account_unavailable": "The real Polymarket account is unavailable",
+                "real_account_unavailable": f"The real {venue_label()} account is unavailable",
                 "real_account_allowance_unavailable": "The real account has no trading allowance",
                 "real_account_balance_empty": "The real account has no available USDC",
-                "real_account_balance_below_minimum": "The real account needs at least $1 to trade",
-                "real_maximum_trade_below_minimum": "Maximum trade must be at least $1 for real trading",
-                "real_trade_budget_below_minimum": "Allocation produces less than Polymarket's $1 minimum trade",
+                "real_account_balance_below_minimum": f"The real account needs at least {minimum_text()} to trade",
+                "real_maximum_trade_below_minimum": f"Maximum trade must be at least {minimum_text()} for real trading",
+                "real_trade_budget_below_minimum": f"Allocation produces less than {venue_label()}'s {minimum_text()} minimum trade",
                 "maximum_trade_usd_exceeds_balance": "Maximum trade exceeds the available real balance",
                 "max_loss_usd_exceeds_balance": "Loss limit exceeds the available real balance",
                 "maximum_trade_exceeds_bankroll": "Maximum trade exceeds the available real balance",
@@ -275,7 +286,7 @@ def create_app(data_dir: Path | str = Path("data"), live_store: LiveStore | None
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
         except Exception as error:
-            raise HTTPException(502, f"Polymarket rejected the preview: {str(error)[:240]}") from error
+            raise HTTPException(502, f"{venue_label()} rejected the preview: {str(error)[:240]}") from error
 
     @app.post("/api/v1/account/orders")
     def manual_order_execute(request: ManualOrderExecute):
@@ -286,7 +297,7 @@ def create_app(data_dir: Path | str = Path("data"), live_store: LiveStore | None
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
         except Exception as error:
-            raise HTTPException(502, f"Polymarket rejected the order: {str(error)[:240]}") from error
+            raise HTTPException(502, f"{venue_label()} rejected the order: {str(error)[:240]}") from error
         if result.get("ok") is False:
             raise HTTPException(409, result.get("message") or "Order was rejected")
         return result

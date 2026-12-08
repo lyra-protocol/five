@@ -55,6 +55,28 @@ Serve existing history without live collection:
 
 Options: `--data PATH`, `--host ADDRESS`, and `--port NUMBER`.
 
+## Run Five on Solana
+
+Five can trade the same BTC Up/Down rounds on Solana through [Jupiter Prediction](https://developers.jup.ag/docs/prediction). Jupiter lists each Polymarket round as a Solana market with the same slug, so the strategy, signals and session rules are unchanged. Only execution moves.
+
+```bash
+# in .env
+FIVE_VENUE=solana
+SOLANA_KEYPAIR_PATH=/path/to/id.json   # or SOLANA_PRIVATE_KEY
+SOLANA_RPC_URL=https://mainnet.helius-rpc.com/?api-key=...
+```
+
+How an order works on Solana:
+
+- Five asks Jupiter to build a USDC buy of the chosen side. The transaction comes back unsigned for your wallet and co-signed by Jupiter.
+- Before signing, Five checks that your wallet is a required signer and that the transaction only calls Jupiter Prediction, Jupiter swap, token, ATA, compute-budget and memo programs. Anything else is refused.
+- Five refuses to sign when Jupiter's worst fill price or the all-in cost per contract is above the strategy's limit.
+- The signed order goes to Jupiter, a keeper fills it in a few seconds, and Five records the actual fill, fee and transaction signatures. An unfilled order is refunded to the wallet.
+- Winning positions are claimed back to the wallet automatically.
+- Jupiter's minimum order is $5, and the session rules use that minimum.
+
+Every Solana order is written to `data/real-trading/solana-orders.jsonl`. The dashboard shows the wallet, SOL fee balance and Solscan links. The price feed still uses Polymarket's reference stream, so the `POLYMARKET_API_*` read credentials are still required.
+
 ## Code layout
 
 ```text

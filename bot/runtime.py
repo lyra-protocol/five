@@ -9,14 +9,29 @@ from .api import create_app
 from .collector import CollectorConfig, run as run_collector
 from .live import LiveStore
 from .sessions import TradingSessionManager
-from .account import PolymarketAccount
+from .account import PolymarketAccount, _first, _load_local_env
+
+
+def venue() -> str:
+    """FIVE_VENUE=solana trades through Jupiter on Solana; the default is Polymarket."""
+    value = (_first(_load_local_env(), "FIVE_VENUE") or "polymarket").strip().lower()
+    if value not in ("polymarket", "solana"):
+        raise SystemExit("FIVE_VENUE must be polymarket or solana")
+    return value
+
+
+def create_account(data: Path, live_store):
+    if venue() == "solana":
+        from .solana import JupiterAccount
+        return JupiterAccount(data, live_store)
+    return PolymarketAccount(data, live_store)
 
 
 def serve(data: Path, host: str, port: int, api_only: bool = False) -> None:
     stop = threading.Event()
     live_store = LiveStore()
     workers = []
-    account = PolymarketAccount(data, live_store)
+    account = create_account(data, live_store)
     sessions = None if api_only else TradingSessionManager(data, account=account)
 
     if not api_only:
