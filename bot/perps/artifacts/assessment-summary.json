@@ -1,0 +1,151 @@
+{
+  "status": "HISTORICAL_SCREEN_FAILED_DO_NOT_DEPLOY",
+  "gates": {
+    "atLeastTwentyHoldoutDays": true,
+    "atLeastThirtyClosedTrades": false,
+    "prefixCoverageAtLeast95Percent": true,
+    "completePaths": true,
+    "positiveAfterModeledCosts": false,
+    "positiveUnderCostStress": false,
+    "positiveDailyHacLowerBound": false,
+    "improvesOnZeroReturnForecast": false,
+    "beatsRiskMatchedTrend": true,
+    "drawdownWithinLimit": true
+  },
+  "data": {
+    "start": 1782496800000,
+    "end": 1792864800000,
+    "trainEnd": 1788652800000,
+    "calibrationEnd": 1790726400000,
+    "trainingRows": 4896,
+    "calibrationRows": 1713,
+    "holdoutPrefixes": 1785,
+    "holdoutPrefixCoverage": 1,
+    "unavailablePrefixes": 216,
+    "censoredOutcomePrefixes": 15,
+    "purgedBoundaryExamples": 30
+  },
+  "forecastScore": {
+    "scored": 1768,
+    "unsupported": 2,
+    "unresolved": 15,
+    "directionAccuracy": 0.503393665158371,
+    "meanSquaredError": 0.00009119851054461872,
+    "zeroReturnMeanSquaredError": 0.0000891427500474609,
+    "relativeMseImprovement": -0.02306144353930417
+  },
+  "portfolios": {
+    "base": {
+      "status": "NO_TRADES_NOT_SUCCESS",
+      "finalEquityUsd": 10000,
+      "netUsd": 0,
+      "trades": 0,
+      "wins": 0,
+      "profitFactor": null,
+      "maxDrawdown": 0,
+      "dailyReturnUncertainty": {
+        "mean": 0,
+        "standardError": 0,
+        "lower95": 0,
+        "upper95": 0
+      },
+      "byAsset": [
+        {
+          "asset": "BTC",
+          "trades": 0,
+          "netUsd": 0
+        },
+        {
+          "asset": "ETH",
+          "trades": 0,
+          "netUsd": 0
+        },
+        {
+          "asset": "SOL",
+          "trades": 0,
+          "netUsd": 0
+        }
+      ]
+    },
+    "stress": {
+      "status": "NO_TRADES_NOT_SUCCESS",
+      "finalEquityUsd": 10000,
+      "netUsd": 0,
+      "trades": 0,
+      "wins": 0,
+      "profitFactor": null,
+      "maxDrawdown": 0,
+      "dailyReturnUncertainty": {
+        "mean": 0,
+        "standardError": 0,
+        "lower95": 0,
+        "upper95": 0
+      },
+      "byAsset": [
+        {
+          "asset": "BTC",
+          "trades": 0,
+          "netUsd": 0
+        },
+        {
+          "asset": "ETH",
+          "trades": 0,
+          "netUsd": 0
+        },
+        {
+          "asset": "SOL",
+          "trades": 0,
+          "netUsd": 0
+        }
+      ]
+    },
+    "trend": {
+      "status": "RETROSPECTIVE_COST_SCENARIO",
+      "finalEquityUsd": 9215.97005163979,
+      "netUsd": -784.0299483602103,
+      "trades": 296,
+      "wins": 120,
+      "profitFactor": 0.6588221352141426,
+      "maxDrawdown": 0.09078038470389316,
+      "dailyReturnUncertainty": {
+        "mean": -0.0032045030403786124,
+        "standardError": 0.002127360490339389,
+        "lower95": -0.007374129601443815,
+        "upper95": 0.0009651235206865898
+      },
+      "byAsset": [
+        {
+          "asset": "BTC",
+          "trades": 99,
+          "netUsd": -334.1845727833125
+        },
+        {
+          "asset": "ETH",
+          "trades": 99,
+          "netUsd": -95.24407461139715
+        },
+        {
+          "asset": "SOL",
+          "trades": 98,
+          "netUsd": -354.6013009655095
+        }
+      ]
+    },
+    "cashNetUsd": 0
+  },
+  "deployment": {
+    "automaticDeployment": false,
+    "realMoneyEnabled": false,
+    "liveProfitabilityValidated": false
+  },
+  "limitations": [
+    "Historical screen, not a prospective trading record or evidence of actual fills.",
+    "Next completed hourly close is a delayed price proxy, not a calibrated execution model; spread/impact allowances are assumptions.",
+    "Funding uses published hourly rates with perp-open proxies. Actual Hyperliquid funding uses oracle prices, absent here.",
+    "Current base-tier taker fees are a declared historical scenario, not account-specific historical invoices.",
+    "Risk is observed hourly; intrahour losses, liquidation mechanics, depth and stop fillability are not modeled. Gross exposure is capped below 1x.",
+    "HAC uncertainty is an approximate sampling estimate under dependence, not a guarantee under regime change or model misspecification.",
+    "Cost stress is a separate account path: losses can change its subsequent equity sizing and risk halts.",
+    "A screen pass permits consideration of a prospective paper run only. No real-money promotion or unattended deployment follows."
+  ]
+}

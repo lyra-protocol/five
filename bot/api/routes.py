@@ -66,7 +66,7 @@ class ManualOrderExecute(BaseModel):
 
 def create_app(data_dir: Path | str = Path("data"), live_store: LiveStore | None = None,
                sessions: TradingSessionManager | None = None,
-               account: PolymarketAccount | None = None) -> FastAPI:
+               account: PolymarketAccount | None = None, perps=None) -> FastAPI:
     data = Path(data_dir)
     repository = BotRepository(data, account=account)
     app = FastAPI(title="BTC 5-Minute Agent API", version="1.0.0")
@@ -78,6 +78,7 @@ def create_app(data_dir: Path | str = Path("data"), live_store: LiveStore | None
     app.state.live_store = live_store
     app.state.sessions = sessions
     app.state.account = account
+    app.state.perps = perps
 
     def capabilities_payload():
         payload = repository.capabilities()
@@ -276,6 +277,13 @@ def create_app(data_dir: Path | str = Path("data"), live_store: LiveStore | None
                     "error": "Real-account runtime is unavailable", "positions": [],
                     "open_orders": []}
         return account.snapshot()
+
+    @app.get("/api/v1/perps")
+    def perps_desk():
+        """Lyra's paper perps desk on Phoenix. Read-only; it never sends an order."""
+        if perps is None:
+            raise HTTPException(503, "The perps desk is not running")
+        return perps.public()
 
     @app.post("/api/v1/account/orders/preview")
     def manual_order_preview(request: ManualOrderPreview):

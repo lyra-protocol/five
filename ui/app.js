@@ -998,12 +998,68 @@ function changeView(name) {
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
   document.querySelectorAll(".nav-item").forEach(v => v.classList.toggle("active", v.dataset.view === name));
   $(`${name}View`).classList.add("active");
-  const titles = { dashboard: ["LIVE OPERATIONS", "Market overview"], history: ["PERFORMANCE", "Round history"], trades: ["BOT EXECUTION", "Trade ledger"], profit: ["PROTECTED PROFIT", "Recovered-signal trading"] };
+  const titles = { dashboard: ["LIVE OPERATIONS", "Market overview"], history: ["PERFORMANCE", "Round history"], trades: ["BOT EXECUTION", "Trade ledger"], profit: ["PROTECTED PROFIT", "Recovered-signal trading"], perps: ["PHOENIX PERPETUALS", "Lyra perps desk"] };
   [$("viewEyebrow").textContent, $("viewTitle").textContent] = titles[name];
   history.replaceState(null, "", `#${name}`);
   if (name === "history") loadRounds().catch(error => toast(error.message));
   if (name === "trades") loadSessions().catch(error => toast(error.message));
   if (name === "profit") loadRecoveredSignals().catch(error => toast(error.message));
+  if (name === "perps") loadPerps().catch(error => renderPerpsUnavailable(error.message));
+}
+
+function utcTime(ms) {
+  return ms ? new Date(ms).toISOString().slice(11, 16) + " UTC" : "—";
+}
+
+function signedUsd(value) {
+  return value == null ? "—" : `${value >= 0 ? "+" : "−"}${fmt.usd(Math.abs(value))}`;
+}
+
+function renderPerpsUnavailable(message) {
+  $("perpsStatus").textContent = "OFFLINE";
+  $("perpsStatus").className = "pill warning";
+  $("perpsCopy").textContent = message || "The perps desk is not running.";
+}
+
+async function loadPerps() {
+  state.perps = await request("/api/v1/perps");
+  renderPerps();
+}
+
+function renderPerps() {
+  const desk = state.perps;
+  if (!desk) return;
+  const account = desk.account || {}, market = desk.market, model = desk.model || {};
+  $("perpsStatus").textContent = desk.position ? `PAPER ${desk.position.side.toUpperCase()}` : desk.pending ? "ENTRY PLANNED" : "PAPER · WATCHING";
+  $("perpsStatus").className = `pill ${desk.position || desk.pending ? "signal" : "muted"}`;
+  $("perpsEquity").textContent = fmt.usd(account.equity_usd);
+  $("perpsNet").textContent = `${signedUsd(account.net_usd)} since a ${fmt.usd(account.starting_equity_usd)} paper start.`;
+  $("perpsMark").textContent = market ? fmt.usd(market.mark) : "—";
+  $("perpsBook").textContent = market ? `Bid ${fmt.usd(market.bid)} · ask ${fmt.usd(market.ask)} · ${market.spread_bps.toFixed(1)} bps` : (desk.market_error || "Waiting for Phoenix.");
+  $("perpsFunding").textContent = market ? `${(market.hourly_funding_rate * 100).toFixed(4)}%` : "—";
+  $("perpsNext").textContent = utcTime(desk.schedule?.next_decision_at);
+  $("perpsTrades").textContent = account.trades ? `${account.trades} paper trades · ${account.wins} profitable` : "No paper trades yet.";
+  const latest = (desk.decisions || [])[0];
+  if (latest) {
+    const insight = latest.insight || {};
+    $("perpsDecisionTitle").textContent = insight.title || latest.status;
+    $("perpsDecisionPill").textContent = latest.status === "PLANNED" ? `PLANNED ${String(latest.side).toUpperCase()}` : "WAIT";
+    $("perpsDecisionPill").className = `pill ${latest.status === "PLANNED" ? "signal" : "muted"}`;
+    $("perpsInsight").innerHTML = ["observations", "interpretation", "decision"].map(key => insight[key] ? `<p>${escapeHtml(insight[key])}</p>` : "").join("");
+    const f = latest.forecast, c = latest.cost;
+    const cells = f ? [["Expected return", fmt.percent(f.expectedReturn, 3)], ["Standard error", fmt.percent(f.meanStandardError, 3)], ["Phoenix round trip", c ? fmt.percent(c.round_trip_fraction, 3) : "—"], ["Net after margin", latest.net_edge == null ? "—" : fmt.percent(latest.net_edge, 3)], ["Decided", utcTime(latest.origin)]] : [["Decided", utcTime(latest.origin)], ["Reason", String(latest.reason || "").replaceAll("_", " ").toLowerCase()]];
+    $("perpsForecast").innerHTML = cells.map(([label, value]) => `<div class="metric"><span>${label}</span><b>${escapeHtml(value)}</b></div>`).join("");
+  }
+  const p = desk.position;
+  $("perpsPosition").innerHTML = p
+    ? `<div class="metric"><span>Paper ${escapeHtml(p.side)}</span><b>${fmt.num(p.quantity, 4)} BTC at ${fmt.usd(p.entry_price)}</b></div><div class="metric"><span>Unrealized</span><b class="${(p.unrealized_usd || 0) >= 0 ? "positive" : "negative"}">${signedUsd(p.unrealized_usd)}</b></div><div class="metric"><span>Stop · exit</span><b>${fmt.usd(p.stop_price)} · ${utcTime(p.exit_at)}</b></div>`
+    : desk.pending ? `<div class="metric"><span>Planned entry</span><b>${escapeHtml(desk.pending.side)} at ${utcTime(desk.pending.entry_at)}</b></div>` : "";
+  const decisions = desk.decisions || [];
+  $("perpsJournal").innerHTML = decisions.length ? decisions.map(row => `<div class="session-event"><i class="${row.status === "PLANNED" ? "trade_filled" : "event"}"></i><div><strong>${escapeHtml(row.status === "PLANNED" ? `PLANNED ${String(row.side).toUpperCase()}` : "WAIT")} · ${escapeHtml(row.insight?.title || "")}</strong><p>${escapeHtml(row.forecast ? `Expected ${fmt.percent(row.forecast.expectedReturn, 3)} ± ${fmt.percent(row.forecast.meanStandardError, 3)}${row.cost ? ` · cost ${fmt.percent(row.cost.round_trip_fraction, 3)}` : ""}` : String(row.reason || "").replaceAll("_", " ").toLowerCase())}</p></div><time>${new Date(row.origin).toLocaleString("en-GB", { timeZone: "UTC", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} UTC</time></div>`).join("") : `<div class="empty-state">No decisions recorded yet. The next one is at ${utcTime(desk.schedule?.next_decision_at)}.</div>`;
+  const trades = desk.trades || [];
+  $("perpsTradesBody").innerHTML = trades.map(t => `<tr><td>${utcTime(t.origin)}</td><td class="${t.side === "long" ? "up" : "down"}"><b>${escapeHtml(t.side.toUpperCase())}</b></td><td class="mono">${fmt.num(t.quantity, 4)}</td><td>${fmt.usd(t.entry_price)}</td><td>${fmt.usd(t.exit_price)}</td><td>${fmt.usd(t.fees_usd)}</td><td>${fmt.usd(t.funding_usd)}</td><td class="${t.net_usd >= 0 ? "positive" : "negative"}">${signedUsd(t.net_usd)}</td><td>${escapeHtml(String(t.exit_reason).replaceAll("_", " ").toLowerCase())}</td></tr>`).join("");
+  $("perpsTradesEmpty").classList.toggle("hidden", trades.length > 0);
+  $("perpsModelNote").textContent = `Model: Lyra's preserved BTC regression (${model.holding_hours || 4}h hold after a ${model.entry_delay_hours || 1}h delay). Lyra's historical screen ${model.qualified ? "passed" : "failed"}: ${(model.failed_gates || []).length} gates failed, holdout direction accuracy ${model.direction_accuracy == null ? "—" : fmt.percent(model.direction_accuracy, 1)}. Paper only: no Phoenix orders are sent.`;
 }
 
 document.querySelectorAll(".nav-item").forEach(button => button.addEventListener("click", () => changeView(button.dataset.view)));
@@ -1098,7 +1154,11 @@ setInterval(async () => {
   }
 }, 5000);
 
+setInterval(() => {
+  if ($("perpsView").classList.contains("active")) loadPerps().catch(error => renderPerpsUnavailable(error.message));
+}, 5000);
+
 const initialView = location.hash.slice(1);
-if (["history", "trades", "profit"].includes(initialView)) changeView(initialView);
+if (["history", "trades", "profit", "perps"].includes(initialView)) changeView(initialView);
 refresh();
 connectSockets();

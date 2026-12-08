@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#07110f">
-  <title>BTC Five — Signal Console</title>
+  <title>Lyra — Predictions and Perps on Solana</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -13,18 +13,19 @@
 <body>
   <div class="shell">
     <aside class="sidebar">
-      <a class="brand" href="#dashboard" aria-label="BTC Five dashboard">
-        <span class="brand-mark">₿</span><span><b>BTC FIVE</b><small>Signal console</small></span>
+      <a class="brand" href="#dashboard" aria-label="Lyra dashboard">
+        <span class="brand-mark">₿</span><span><b>LYRA</b><small>Solana agent</small></span>
       </a>
       <nav>
         <button class="nav-item active" data-view="dashboard"><span>⌁</span>Overview</button>
         <button class="nav-item" data-view="history"><span>↺</span>Round history</button>
         <button class="nav-item" data-view="trades"><span>⇄</span>Bot trades</button>
         <button class="nav-item" data-view="profit"><span>◇</span>Profit trades</button>
+        <button class="nav-item" data-view="perps"><span>◈</span>Perps desk</button>
       </nav>
       <div class="sidebar-foot">
         <div class="connection"><i id="connectionDot"></i><span id="connectionText">Connecting</span></div>
-        <small>BTC · 5 minute markets</small>
+        <small>BTC · Jupiter and Phoenix on Solana</small>
       </div>
     </aside>
 
@@ -229,6 +230,43 @@
             <div class="pagination session-pagination" id="recoveredPagination"><button class="secondary-button" id="recoveredPrevious">Previous</button><span id="recoveredPageInfo">Page 1</span><button class="secondary-button" id="recoveredNext">Next</button></div>
           </article>
         </div>
+      </section>
+
+      <section class="view" id="perpsView">
+        <article class="automation-card perps-automation-card">
+          <div class="automation-copy">
+            <span class="automation-mark">◈</span>
+            <div><span class="label">LYRA · PHOENIX · SOLANA</span><strong>Lyra's BTC perps desk, paper only</strong><p id="perpsCopy">Every five hours Lyra scores Phoenix's hourly BTC candles and trades only if the estimate beats its uncertainty and Phoenix costs.</p></div>
+          </div>
+          <div class="automation-control"><span class="pill muted" id="perpsStatus">CHECKING</span></div>
+        </article>
+
+        <div class="fund-wallet-grid">
+          <article class="card wallet-card accent"><span>PAPER EQUITY</span><strong id="perpsEquity">—</strong><p id="perpsNet">Starting balance in USDC.</p></article>
+          <article class="card wallet-card"><span>PHOENIX BTC MARK</span><strong id="perpsMark">—</strong><p id="perpsBook">Live order book.</p></article>
+          <article class="card wallet-card"><span>HOURLY FUNDING</span><strong id="perpsFunding">—</strong><p>Positive means longs pay shorts.</p></article>
+          <article class="card wallet-card"><span>NEXT DECISION</span><strong id="perpsNext">—</strong><p id="perpsTrades">No paper trades yet.</p></article>
+        </div>
+
+        <div class="profit-layout">
+          <article class="card">
+            <div class="card-head"><div><span class="label">LATEST DECISION</span><h2 id="perpsDecisionTitle">Waiting for the first decision</h2></div><span class="pill muted" id="perpsDecisionPill">—</span></div>
+            <div class="perps-insight" id="perpsInsight"><p>Lyra decides once every five hours. The next decision time is shown above.</p></div>
+            <div class="metrics perps-metrics" id="perpsForecast"></div>
+            <div class="perps-position" id="perpsPosition"></div>
+          </article>
+          <article class="card session-events-card">
+            <div class="card-head"><div><span class="label">DECISION JOURNAL</span><h2>Every round, traded or not</h2></div></div>
+            <div class="session-events" id="perpsJournal"><div class="empty-state">No decisions recorded yet.</div></div>
+          </article>
+        </div>
+
+        <article class="card session-events-card">
+          <div class="card-head"><div><span class="label">PAPER TRADES</span><h2>Entries and exits priced on the Phoenix book</h2></div></div>
+          <div class="table-scroll"><table><thead><tr><th>Round</th><th>Side</th><th>Size</th><th>Entry</th><th>Exit</th><th>Fees</th><th>Funding</th><th>Net</th><th>Exit reason</th></tr></thead><tbody id="perpsTradesBody"></tbody></table></div>
+          <div class="empty-state" id="perpsTradesEmpty">No paper trades yet. Lyra only trades when the estimate clears costs and uncertainty.</div>
+        </article>
+        <p class="perps-footnote" id="perpsModelNote"></p>
       </section>
 
     </main>

@@ -1,3 +1,12 @@
+# Lyra on Solana
+
+Lyra is one BTC agent with two desks on Solana:
+
+- **Predictions.** Five's 5-minute BTC Up/Down strategy, trading Jupiter Prediction markets with a local Solana wallet (`FIVE_VENUE=solana`). See [Run Five on Solana](#run-five-on-solana).
+- **Perps.** Lyra's BTC perps model on Phoenix, as a paper journal priced on Phoenix's live order book. See [Lyra perps desk on Phoenix](#lyra-perps-desk-on-phoenix).
+
+Both run in the same service and dashboard. The rest of this README is Five's original documentation.
+
 # BTC 5-Minute Prediction Bot
 
 A single-user service that watches Polymarket BTC Up/Down five-minute markets, streams the official BTC reference inputs, makes one prediction near 120 seconds remaining, records every round, and exposes live data and real-money execution through FastAPI.
@@ -76,6 +85,19 @@ How an order works on Solana:
 - Jupiter's minimum order is $5, and the session rules use that minimum.
 
 Every Solana order is written to `data/real-trading/solana-orders.jsonl`. The dashboard shows the wallet, SOL fee balance and Solscan links. The price feed still uses Polymarket's reference stream, so the `POLYMARKET_API_*` read credentials are still required.
+
+## Lyra perps desk on Phoenix
+
+The perps desk runs Lyra's preserved BTC model against [Phoenix](https://docs.phoenix.trade) perpetuals on Solana. It starts with the API unless `LYRA_PERPS=off`.
+
+- Every five hours Lyra reads the last 73 completed hourly BTC candles from Phoenix and forecasts the return over four hours, entered one hour later.
+- Lyra plans a trade only if the forecast is inside the model's training range and the expected return, minus 1.645 standard errors, still beats the round-trip cost on Phoenix. The cost is priced from the live order book, Phoenix's taker fee and current funding.
+- A planned trade enters and exits at prices walked from the live Phoenix book. Hourly Phoenix funding is charged while it is open. A 2% stop is checked against the mark price.
+- Every decision, traded or not, is written to `data/perps/journal.jsonl` with its forecast, costs and a plain explanation. The dashboard's Perps desk tab shows it all.
+
+The desk is paper only and never sends an order. Lyra's historical screen failed this model: holdout direction accuracy was 50.3%, and it did not beat a zero-return forecast after costs. The forward journal on Phoenix is how it gets judged now. `bot/perps/model.py` is a line-for-line port of Lyra's TypeScript model, and `tests/test_perps.py` checks it against the original output on the same Phoenix candles.
+
+`GET /api/v1/perps` returns the desk state.
 
 ## Code layout
 

@@ -27,12 +27,23 @@ def create_account(data: Path, live_store):
     return PolymarketAccount(data, live_store)
 
 
+def create_perps_desk(data: Path):
+    """Lyra's Phoenix paper desk runs beside Five unless LYRA_PERPS=off."""
+    if (_first(_load_local_env(), "LYRA_PERPS") or "on").strip().lower() == "off":
+        return None
+    from .perps import PerpsDesk
+    return PerpsDesk(data)
+
+
 def serve(data: Path, host: str, port: int, api_only: bool = False) -> None:
     stop = threading.Event()
     live_store = LiveStore()
     workers = []
     account = create_account(data, live_store)
     sessions = None if api_only else TradingSessionManager(data, account=account)
+    perps = create_perps_desk(data)
+    if perps is not None and not api_only:
+        perps.start()
 
     if not api_only:
         collector = threading.Thread(
@@ -42,12 +53,15 @@ def serve(data: Path, host: str, port: int, api_only: bool = False) -> None:
         workers.append(collector)
 
     try:
-        uvicorn.run(create_app(data, live_store, sessions=sessions, account=account),
+        uvicorn.run(create_app(data, live_store, sessions=sessions, account=account,
+                               perps=perps),
                     host=host, port=port, log_level="info")
     finally:
         stop.set()
         if sessions is not None:
             sessions.shutdown()
         account.close()
+        if perps is not None:
+            perps.close()
         for worker in workers:
             worker.join(timeout=5)
