@@ -571,7 +571,7 @@ function selectOutcome(side) {
 
 function renderStatistics() {
   const s = state.dashboard?.statistics || {};
-  const values = [["Evaluated rounds", s.rounds ?? 0], ["Directional signals", s.signals ?? 0], ["Resolved signal accuracy", fmt.percent(s.signal_accuracy)], ["Automated real trades", s.trades ?? 0], ["Realized real P&L", fmt.usd(s.realized_profit)]];
+  const values = [["Evaluated rounds", s.rounds ?? 0], ["Directional signals", s.signals ?? 0], ["Resolved signal accuracy", fmt.percent(s.signal_accuracy)], ["Average price on signals", s.signal_average_price == null ? "—" : `${(Number(s.signal_average_price) * 100).toFixed(1)}¢`], ["Automated real trades", s.trades ?? 0], ["Realized real P&L", fmt.usd(s.realized_profit)]];
   $("metrics").innerHTML = values.map(([label,value]) => `<div class="metric"><span>${label}</span><b>${value}</b></div>`).join("");
 }
 

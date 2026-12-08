@@ -24,6 +24,16 @@ def _json(path: Path):
         return None
 
 
+def _signal_price(row):
+    """The ask for the predicted side when the signal was made, if it was recorded."""
+    ask = row.get("market_up_ask") if row.get("prediction") == "Up" else row.get("market_down_ask")
+    try:
+        price = float(ask)
+    except (TypeError, ValueError):
+        return None
+    return price if 0 < price <= 1 else None
+
+
 def _jsonl(path: Path):
     if not path.exists():
         return
@@ -316,7 +326,14 @@ class BotRepository:
         rounds, trades = self.rounds(), self.trades()
         resolved_signals = [r for r in rounds if r["result"] in ("WIN", "LOSS")]
         resolved_trades = [t for t in trades if t["status"] in ("WIN", "LOSS")]
+        # A hit rate means little without the price the market asked for that side.
+        priced = [(r, _signal_price(r)) for r in resolved_signals]
+        priced = [(r, price) for r, price in priced if price is not None]
         return {
+            "priced_signals": len(priced),
+            "signal_average_price": (sum(p for _, p in priced) / len(priced) if priced else None),
+            "signal_profit_per_contract_before_fees": (
+                sum((1 - p) if r["result"] == "WIN" else -p for r, p in priced) if priced else None),
             "rounds": len(rounds), "signals": sum(r["prediction"] in ("Up", "Down") for r in rounds),
             "skips": sum(r["prediction"] == "SKIP" for r in rounds),
             "resolved_signals": len(resolved_signals),

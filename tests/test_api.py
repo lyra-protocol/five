@@ -56,7 +56,11 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn("models", dashboard.json())
         self.assertNotIn("default_model", dashboard.json())
         self.assertEqual(self.client.get("/api/v1/models").status_code, 404)
-        self.assertAlmostEqual(dashboard.json()["statistics"]["realized_profit"], 1.9)
+        statistics = dashboard.json()["statistics"]
+        self.assertAlmostEqual(statistics["realized_profit"], 1.9)
+        self.assertEqual(statistics["priced_signals"], 1)
+        self.assertAlmostEqual(statistics["signal_average_price"], .89)
+        self.assertAlmostEqual(statistics["signal_profit_per_contract_before_fees"], .11)
         wins = self.client.get("/api/v1/rounds", params={"result": "WIN"}).json()
         self.assertEqual(wins["total"], 1)
         self.assertEqual(wins["items"][0]["warnings"], ["movement_disagreement"])
