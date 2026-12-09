@@ -16,6 +16,38 @@ from ..sessions import TradingSessionManager, production_configuration
 from ..account import PolymarketAccount
 
 
+async def _until_closed(socket: WebSocket) -> None:
+    """Returns once the browser has gone. Nothing the browser sends is used."""
+    try:
+        while (await socket.receive())["type"] != "websocket.disconnect":
+            pass
+    except Exception:
+        return
+
+
+async def _stream(socket: WebSocket, sample, interval: float, *, in_thread: bool) -> None:
+    """Send sample()'s payload whenever its key changes, and stop as soon as the browser goes.
+
+    sample() returns (payload, key); a None key sends nothing. Reads that touch disk run
+    in a worker thread (in_thread=True) so they never hold up the event loop, and a closed
+    tab ends the loop at once even when nothing new is ever sent.
+    """
+    await socket.accept()
+    gone = asyncio.create_task(_until_closed(socket))
+    previous = None
+    try:
+        while not gone.done():
+            payload, key = await asyncio.to_thread(sample) if in_thread else sample()
+            if key is not None and key != previous:
+                await socket.send_json(payload)
+                previous = key
+            await asyncio.wait({gone}, timeout=interval)
+    except (WebSocketDisconnect, RuntimeError):
+        return
+    finally:
+        gone.cancel()
+
+
 class TradingSessionCreate(BaseModel):
     """The production strategy is fixed; activation accepts no risk overrides."""
     model_config = ConfigDict(extra="forbid")
@@ -310,80 +342,47 @@ def create_app(data_dir: Path | str = Path("data"), live_store: LiveStore | None
             raise HTTPException(409, result.get("message") or "Order was rejected")
         return result
 
+    def _encoded(payload):
+        return json.dumps(payload, sort_keys=True, separators=(",", ":"))
+
+    def _live():
+        payload = repository.live()
+        return payload, _encoded(payload)
+
+    def _chart():
+        payload = repository.chart(600)
+        return payload, _encoded(payload)
+
+    def _account():
+        payload = (account.snapshot() if account is not None else
+                   {"configured": False, "connected": False, "positions": [], "open_orders": []})
+        return payload, _encoded(payload)
+
+    def _snapshot(read):
+        def sample():
+            payload = read() if live_store is not None else None
+            return payload, (payload["revision"] if payload is not None else None)
+        return sample
+
     @app.websocket("/api/v1/ws/live")
     async def live_socket(socket: WebSocket):
-        await socket.accept()
-        previous = None
-        try:
-            while True:
-                payload = repository.live()
-                encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"))
-                if encoded != previous:
-                    await socket.send_json(payload)
-                    previous = encoded
-                await asyncio.sleep(.5)
-        except WebSocketDisconnect:
-            return
+        await _stream(socket, _live, .5, in_thread=True)
 
     @app.websocket("/api/v1/ws/chart")
     async def chart_socket(socket: WebSocket):
-        await socket.accept()
-        previous = None
-        try:
-            while True:
-                payload = repository.chart(600)
-                encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"))
-                if encoded != previous:
-                    await socket.send_json(payload)
-                    previous = encoded
-                await asyncio.sleep(.5)
-        except WebSocketDisconnect:
-            return
+        await _stream(socket, _chart, .5, in_thread=True)
 
     @app.websocket("/api/v1/ws/quotes")
     async def quote_socket(socket: WebSocket):
-        await socket.accept()
-        revision = None
-        try:
-            while True:
-                payload = live_store.market_snapshot() if live_store is not None else None
-                if payload is not None and payload["revision"] != revision:
-                    await socket.send_json(payload)
-                    revision = payload["revision"]
-                await asyncio.sleep(.05)
-        except WebSocketDisconnect:
-            return
+        await _stream(socket, _snapshot(lambda: live_store.market_snapshot()), .05, in_thread=False)
 
     @app.websocket("/api/v1/ws/reference")
     async def reference_socket(socket: WebSocket):
-        await socket.accept()
-        revision = None
-        try:
-            while True:
-                payload = live_store.reference_snapshot() if live_store is not None else None
-                if payload is not None and payload["revision"] != revision:
-                    await socket.send_json(payload)
-                    revision = payload["revision"]
-                await asyncio.sleep(.05)
-        except WebSocketDisconnect:
-            return
+        await _stream(socket, _snapshot(lambda: live_store.reference_snapshot()), .05, in_thread=False)
 
     @app.websocket("/api/v1/ws/account")
     async def account_socket(socket: WebSocket):
-        await socket.accept()
-        previous = None
-        try:
-            while True:
-                payload = (await asyncio.to_thread(account.snapshot)
-                           if account is not None else {"configured": False,
-                           "connected": False, "positions": [], "open_orders": []})
-                encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"))
-                if encoded != previous:
-                    await socket.send_json(payload)
-                    previous = encoded
-                await asyncio.sleep(.5)
-        except WebSocketDisconnect:
-            return
+        await _stream(socket, _account, .5, in_thread=True)
 
     return app
 

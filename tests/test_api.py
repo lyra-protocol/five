@@ -1,12 +1,14 @@
+import asyncio
 import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from bot.api.routes import create_app
+from bot.api.routes import _stream, create_app
 from bot.live import LiveStore
 from bot.sessions import TradingSessionManager
 
@@ -502,6 +504,57 @@ class ApiTests(unittest.TestCase):
         self.assertTrue(resumed["active"])
         self.assertFalse(resumed["recovered_signals_enabled"])
         resumed_manager.shutdown()
+
+
+class _ClosableSocket:
+    """Stands in for a browser tab: it can be closed, and records what it was sent."""
+
+    def __init__(self):
+        self.sent = []
+        self.closed = asyncio.Event()
+
+    async def accept(self):
+        return None
+
+    async def receive(self):
+        await self.closed.wait()
+        return {"type": "websocket.disconnect"}
+
+    async def send_json(self, payload):
+        self.sent.append(payload)
+
+
+class StreamTests(unittest.IsolatedAsyncioTestCase):
+    async def test_closed_tab_ends_the_loop_when_nothing_is_ever_sent(self):
+        socket = _ClosableSocket()
+        task = asyncio.create_task(_stream(socket, lambda: (None, None), .5, in_thread=False))
+        await asyncio.sleep(.05)
+        socket.closed.set()
+        await asyncio.wait_for(task, 1)
+        self.assertEqual(socket.sent, [])
+
+    async def test_unchanged_payload_is_sent_once(self):
+        socket = _ClosableSocket()
+        task = asyncio.create_task(_stream(socket, lambda: ({"a": 1}, "same"), .01, in_thread=False))
+        await asyncio.sleep(.1)
+        socket.closed.set()
+        await asyncio.wait_for(task, 1)
+        self.assertEqual(socket.sent, [{"a": 1}])
+
+    async def test_slow_read_runs_off_the_event_loop(self):
+        socket = _ClosableSocket()
+
+        def slow():
+            time.sleep(1)
+            return {"a": 1}, "k"
+
+        task = asyncio.create_task(_stream(socket, slow, .5, in_thread=True))
+        started = time.monotonic()
+        for _ in range(10):
+            await asyncio.sleep(.02)
+        self.assertLess(time.monotonic() - started, .6)
+        socket.closed.set()
+        await asyncio.wait_for(task, 3)
 
 
 if __name__ == "__main__":
